@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "defaults": {
+    "history_limit": 50000,
+    "base_index": 1,
+    "renumber_windows": true
+  },
+  "layouts": [
+    {
+      "name": "nginx-logs",
+      "session": "logs",
+      "root": "/var/log/nginx",
+      "windows": [
+        {"name": "access", "panes": [
+          {"split": "root", "size": 100, "cmd": "tail -F access.log"},
+          {"split": "v", "size": 30, "cmd": "tail -F error.log"}
+        ]},
+        {"name": "status", "panes": [
+          {"split": "root", "size": 100, "cmd": "watch -n 5 nginx -T"}
+        ]}
+      ]
+    },
+    {
+      "name": "nginx-deploy",
+      "session": "deploy",
+      "root": "/etc/nginx",
+      "windows": [
+        {"name": "conf", "panes": [
+          {"split": "root", "size": 100, "cmd": "ls -l conf.d sites-enabled"},
+          {"split": "h", "size": 40, "cmd": "tail -F /var/log/nginx/error.log"}
+        ]},
+        {"name": "reload", "panes": [
+          {"split": "root", "size": 100, "cmd": "nginx -t"}
+        ]}
+      ]
+    },
+    {
+      "name": "scratch",
+      "session": "work",
+      "root": "~",
+      "windows": [
+        {"name": "shell", "panes": [
+          {"split": "root", "size": 100, "cmd": ""}
+        ]}
+      ]
+    }
+  ]
+}

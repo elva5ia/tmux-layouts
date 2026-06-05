@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# tmux-up: build a tmux session from a versioned layout file.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=../lib/layouts.sh
+. "$ROOT/lib/layouts.sh"
+
+CONFIG="$ROOT/config/layouts.json"
+DRY_RUN=0
+
+usage() {
+  cat <<'EOF'
+usage: tmux-up [-c FILE] [-n] [-l] <layout> [session]
+
+  -c FILE   layout file (default: config/layouts.json)
+  -n        print the tmux commands instead of running them
+  -l        list layout names found in the file
+  -h        this message
+EOF
+}
+
+die() {
+  printf 'tmux-up: %s\n' "$*" >&2
+  exit 1
+}
+
+plan_session() {  # plan_session FILE LAYOUT SESSION
+  local file=$1 layout=$2 session=$3
+  local first=1 window="" split size cmd
+  while IFS=$'\t' read -r kind a b c; do
+    case $kind in
+      W)
+        if [ "$first" -eq 1 ]; then
+          printf 'tmux new-session -d -s %s -n %s\n' "$session" "$a"
+          first=0
+        else
+          printf 'tmux new-window -t %s -n %s\n' "$session" "$a"
+        fi
+        window=$a
+        ;;
+      P)
+        split=$a
+        size=$b
+        cmd=$c
+        if [ "$split" != "root" ]; then
+          printf 'tmux split-window -t %s:%s -%s -l %s%%\n' \
+            "$session" "$window" "$split" "$size"
+        fi
+        if [ -n "$cmd" ]; then
+          printf 'tmux send-keys -t %s:%s %q C-m\n' "$session" "$window" "$cmd"
+        fi
+        ;;
+    esac
+  done < <(layout_windows "$file" "$layout")
+}
+
+main() {
+  local opt
+  while getopts ":c:nlh" opt; do
+    case $opt in
+      c) CONFIG=$OPTARG ;;
+      n) DRY_RUN=1 ;;
+      l) layout_names "$CONFIG"; return 0 ;;
+      h) usage; return 0 ;;
+      *) usage >&2; return 2 ;;
+    esac
+  done
+  shift $((OPTIND - 1))
+
+  if [ $# -lt 1 ]; then
+    usage >&2
+    return 2
+  fi
+
+  local layout=$1
+  local session=${2:-$1}
+  local plan line
+
+  [ -f "$CONFIG" ] || die "no layout file at $CONFIG"
+  case $session in
+    *[!A-Za-z0-9_-]*) die "session names may use letters, digits, - and _ only" ;;
+  esac
+  layout_names "$CONFIG" | grep -qx -- "$layout" || die "unknown layout: $layout"
+
+  plan=$(plan_session "$CONFIG" "$layout" "$session")
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '%s\n' "$plan"
+    return 0
+  fi
+
+  command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH"
+
+  while IFS= read -r line; do
+    eval "$line"
+  done <<< "$plan"
+}
+
+main "$@"
